@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/tailscale/tailcat"
-	"tailscale.com/net/socks5"
+	"github.com/tailscale/tailcat/internal/socks5"
 	"tailscale.com/tstest/integration"
 	"tailscale.com/types/logger"
 )
