@@ -9,7 +9,10 @@
 > **Happy fork.** This is Happy's fork of
 > [tailscale/tailcat](https://github.com/tailscale/tailcat), used to build the
 > `tailcat` executable that Happy Agent embeds. It is not an official Tailscale
-> release. The `happy/v0.7.0` branch is upstream `v0.7.0`
+> release. The `happy` branch of
+> [MashdorDev/tailcat](https://github.com/MashdorDev/tailcat) continues the
+> `happy/v0.7.0` branch of [slopus/tailcat](https://github.com/slopus/tailcat),
+> which is upstream `v0.7.0`
 > ([15ab9e68b](https://github.com/tailscale/tailcat/commit/15ab9e68bfc6534a61797d7af28cedd42b54a3a5))
 > plus these patches:
 >
@@ -26,6 +29,12 @@
 >    tailcat: tell a client the server has no session for to meow again
 > 5. [44b84627c](https://github.com/slopus/tailcat/commit/44b84627ca418b89eac4cbdccbbdfdb4132137e9)
 >    tailcat: don't tell a client being admitted to meow again
+> 6. [f32eae9de](https://github.com/MashdorDev/tailcat/commit/f32eae9de36d5309939d302bfe0db864a69ac637)
+>    socks5: copy tailscale.com/net/socks5 into the fork, as `internal/socks5`
+> 7. [412654f51](https://github.com/MashdorDev/tailcat/commit/412654f51804b5bc2e65ec5b7a2f6c8960fec036)
+>    fix(socks): let the client close first after the reply, so a client that
+>    half-closes or reads slowly gets the whole reply (on Windows the relay
+>    waits up to 5 s for the client to close before closing)
 >
 > Releases are tagged `v0.7.0-happy.N`. The license is unchanged (see
 > [LICENSE](LICENSE)).
