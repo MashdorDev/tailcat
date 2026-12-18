@@ -22,6 +22,7 @@ import (
 	"io"
 	"log"
 	"net"
+	"runtime"
 	"slices"
 	"strconv"
 	"time"
@@ -260,22 +261,78 @@ func (c *Conn) handleTCP() error {
 	}
 	c.clientConn.Write(buf)
 
-	errc := make(chan error, 2)
+	// Keep copying until the backend has sent everything, then close.
+	// Returning as soon as either direction ended dropped any reply the
+	// backend sent after the client half-closed, so a client half-close
+	// only half-closes the backend. An error in either direction still
+	// tears down both at once.
+	backendDone := make(chan struct{})
+	c2b := make(chan error, 1)
+	go func() {
+		_, err := io.Copy(srv, c.clientConn)
+		select {
+		case <-backendDone:
+			// The client closed after the reply, or the read was
+			// stopped on purpose.
+			c2b <- nil
+			return
+		default:
+		}
+		if err != nil {
+			c2b <- fmt.Errorf("from client to backend: %w", err)
+			return
+		}
+		closeWrite(srv)
+		c2b <- nil
+	}()
+	b2c := make(chan error, 1)
 	go func() {
 		_, err := io.Copy(c.clientConn, srv)
 		if err != nil {
 			err = fmt.Errorf("from backend to client: %w", err)
 		}
-		errc <- err
+		b2c <- err
 	}()
-	go func() {
-		_, err := io.Copy(srv, c.clientConn)
+
+	select {
+	case err := <-c2b:
 		if err != nil {
-			err = fmt.Errorf("from client to backend: %w", err)
+			return err
 		}
-		errc <- err
-	}()
-	return <-errc
+		return <-b2c
+	case err := <-b2c:
+		if err != nil {
+			return err
+		}
+	}
+	close(backendDone)
+	// The backend is done, but the client may not have read the whole
+	// reply yet. On Windows (measured on a PC with AdGuard's network
+	// drivers), closing or half-closing the client socket at that point
+	// often resets it, which discards the unread bytes, and a half-close
+	// also ends the pending read at once. So there the relay waits for
+	// the client to close first, and a client that waits for EOF instead
+	// gets it after readTimeout. Elsewhere the relay sends the FIN right
+	// away and waits for the client's. Either wait is bounded.
+	if runtime.GOOS != "windows" {
+		closeWrite(c.clientConn)
+	}
+	t := time.NewTimer(readTimeout)
+	defer t.Stop()
+	select {
+	case <-c2b:
+	case <-t.C:
+		c.clientConn.SetReadDeadline(time.Now())
+		<-c2b
+	}
+	return nil
+}
+
+// closeWrite half-closes c if it supports that.
+func closeWrite(c net.Conn) {
+	if cw, ok := c.(interface{ CloseWrite() error }); ok {
+		cw.CloseWrite()
+	}
 }
 
 func (c *Conn) handleUDP() error {
